@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<!--
+  INS205 Assessment — A Simple Static Web Application
+  Author: Kromda Abraham Naankin (UJ/2024/NS/1132)
+
+  Design concept: a personal page styled like a code editor / terminal,
+  since the content (a CS student introducing themselves) is most at
+  home in that visual language. Everything below — colours, type,
+  layout — is hand-written; no external CSS framework is used, as
+  required by the assessment brief.
+-->
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kromda Abraham Naankin — INS205 Assessment</title>
+
+  <style>
+    /* ============================================================
+       1. DESIGN TOKENS
+       A small palette inspired by a dark code-editor theme.
+       Keeping every colour in one place makes the rest of the
+       stylesheet easier to reason about and to re-theme later.
+       ============================================================ */
+    :root {
+      /* surfaces, darkest to lightest */
+      --bg-deep:      #0b0f14;   /* page background            */
+      --bg-panel:     #11161d;   /* main "editor window" panel */
+      --bg-elevated:  #161d27;   /* window chrome / tab bar     */
+      --bg-field:     #0f141b;   /* code-style key/value blocks */
+
+      /* text */
+      --text-primary: #e6edf3;   /* main reading colour         */
+      --text-muted:   #7d8590;   /* comments / secondary text   */
+
+      /* accents (kept to two, used with restraint) */
+      --accent:       #39d3bb;   /* mint-teal — links, headings */
+      --accent-warm:  #ffb86b;   /* amber — hover / highlight   */
+      --accent-string:#7ee787;   /* syntax-string green, for "quoted" values */
+
+      /* type */
+      --font-mono: ui-monospace, "Cascadia Code", "Fira Code", "JetBrains Mono",
+                   Consolas, "Liberation Mono", monospace;
+      --font-sans: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+
+      /* shared measurements */
+      --radius: 8px;
+      --gap: 1.5rem;
+      --max-width: 760px;
+    }
+
+    /* ============================================================
+       2. RESET / BASE
+       A light reset — only what this page actually needs.
+       ============================================================ */
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+    }
+
+    body {
+      background: var(--bg-deep);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      line-height: 1.6;
+      /* Faint grid texture so the dark background isn't completely flat,
+         without resorting to a stock gradient. */
+      background-image:
+        linear-gradient(var(--bg-deep) 0 0),
+        repeating-linear-gradient(0deg, rgba(255,255,255,0.025) 0 1px, transparent 1px 32px),
+        repeating-linear-gradient(90deg, rgba(255,255,255,0.025) 0 1px, transparent 1px 32px);
+    }
+
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { color: var(--accent-warm); }
+
+    /* Visible, accessible focus state for keyboard users on every
+       interactive element — part of the quality floor, not optional. */
+    a:focus-visible,
+    button:focus-visible {
+      outline: 2px solid var(--accent-warm);
+      outline-offset: 3px;
+      border-radius: 4px;
+    }
+
+    /* ============================================================
+       3. PAGE SHELL — looks like a code-editor window
+       ============================================================ */
+    .editor {
+      max-width: var(--max-width);
+      margin: 3rem auto 4rem;
+      background: var(--bg-panel);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: var(--radius);
+      overflow: hidden;
+      box-shadow: 0 30px 60px -20px rgba(0,0,0,0.6);
+    }
+
+    /* Fake "window chrome": traffic-light dots + a file tab.
+       Purely decorative, marked aria-hidden so it doesn't clutter
+       the page for screen-reader users. */
+    .window-chrome {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      padding: 0.7rem 1rem;
+      background: var(--bg-elevated);
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+    }
+
+    .dot { width: 11px; height: 11px; border-radius: 50%; display: inline-block; }
+    .dot--red    { background: #ff5f56; }
+    .dot--yellow { background: #ffbd2e; }
+    .dot--green  { background: #27c93f; }
+
+    .file-tab {
+      margin-left: 0.75rem;
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      background: var(--bg-field);
+      padding: 0.25rem 0.7rem;
+      border-radius: 5px 5px 0 0;
+      border: 1px solid rgba(255,255,255,0.06);
+      border-bottom: none;
+    }
+
+    .editor-body { padding: 2.5rem 2rem 3rem; }
+
+    /* ============================================================
+       4. HERO / PAGE HEADING (Task 1 requirement)
+       The <h1> is centred and made visually distinct from body
+       copy via the monospace display face, accent colour, size,
+       and the simulated terminal prompt above it.
+       ============================================================ */
+    .hero { text-align: center; margin-bottom: 3rem; }
+
+    .prompt {
+      font-family: var(--font-mono);
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      margin: 0 0 0.75rem;
+    }
+    .prompt .user { color: var(--accent); }
+    .prompt .cmd  { color: var(--accent-warm); }
+
+    h1 {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: clamp(1.7rem, 5vw, 2.6rem);
+      letter-spacing: -0.02em;
+      margin: 0;
+      color: var(--text-primary);
+      /* the accent colour + bottom rule is what makes the heading
+         read as distinct from regular paragraph text */
+      display: inline-block;
+      padding-bottom: 0.35rem;
+      border-bottom: 3px solid var(--accent);
+    }
+
+    /* Blinking terminal cursor next to the name — a small signature
+       touch tying the heading back to the editor concept. */
+    .cursor {
+      display: inline-block;
+      width: 0.55ch;
+      margin-left: 0.15em;
+      background: var(--accent-warm);
+      animation: blink 1.1s steps(1) infinite;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .cursor { animation: none; opacity: 1; }
+    }
+    @keyframes blink { 50% { opacity: 0; } }
+
+    .tagline {
+      font-family: var(--font-mono);
+      font-size: 0.95rem;
+      color: var(--text-muted);
+      margin-top: 1rem;
+    }
+
+    /* ============================================================
+       5. SECTION LABELS ("file tabs")
+       Numbering here is meaningful: it mirrors the order the
+       reader is meant to move through the page (about → page
+       info → contact), the same way files appear in a tab bar.
+       ============================================================ */
+    section { margin-bottom: 3rem; }
+    section:last-of-type { margin-bottom: 0; }
+
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      margin: 0 0 0.9rem;
+      letter-spacing: 0.02em;
+    }
+    .eyebrow .index { color: var(--accent); }
+
+    h2 {
+      font-family: var(--font-sans);
+      font-size: 1.4rem;
+      margin: 0 0 1rem;
+      color: var(--text-primary);
+    }
+
+    p { margin: 0 0 1rem; color: var(--text-primary); }
+    p:last-child { margin-bottom: 0; }
+
+    /* ============================================================
+       6. ABOUT-ME "OBJECT LITERAL" CARD
+       Presents the required personal details (name, department,
+       matric no, level) as JS-style key/value pairs — a nod to
+       the subject's own field, as suggested by the design brief.
+       ============================================================ */
+    .profile-card {
+      font-family: var(--font-mono);
+      font-size: 0.92rem;
+      background: var(--bg-field);
+      border: 1px solid rgba(255,255,255,0.07);
+      border-radius: var(--radius);
+      padding: 1.25rem 1.5rem;
+      overflow-x: auto;
+    }
+    .profile-card .line { white-space: pre-wrap; }
+    .key    { color: var(--accent); }
+    .value  { color: var(--accent-string); }
+    .punct  { color: var(--text-muted); }
+
+    .bio {
+      margin-top: 1.1rem;
+      font-family: var(--font-sans);
+      color: var(--text-primary);
+    }
+
+    /* ============================================================
+       7. CONTACT SECTION & MAILTO BUTTON
+       The button's default colour is set here; the assessment's
+       required script overrides this background inline at runtime
+       based on a hash of the matric number, so this rule must NOT
+       use !important or the script would be unable to apply it.
+       ============================================================ */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-family: var(--font-mono);
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: #0b0f14;
+      background: var(--accent); /* fallback colour before the script runs */
+      padding: 0.7rem 1.4rem;
+      border-radius: 6px;
+      border: none;
+      cursor: pointer;
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+    .btn:hover { transform: translateY(-2px); box-shadow: 0 10px 20px -8px rgba(0,0,0,0.5); }
+    @media (prefers-reduced-motion: reduce) {
+      .btn:hover { transform: none; }
+    }
+
+    .contact-meta {
+      margin-top: 0.9rem;
+      font-family: var(--font-mono);
+      font-size: 0.85rem;
+      color: var(--text-muted);
+    }
+
+    /* ============================================================
+       8. FOOTER
+       ============================================================ */
+    footer {
+      margin-top: 3.5rem;
+      padding-top: 1.5rem;
+      border-top: 1px solid rgba(255,255,255,0.07);
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      text-align: center;
+    }
+
+    /* ============================================================
+       9. RESPONSIVE ADJUSTMENTS
+       Editor window loses its outer margin on small screens so the
+       content reads edge-to-edge instead of cramped in the middle.
+       ============================================================ */
+    @media (max-width: 600px) {
+      .editor { margin: 0 0 0; border-radius: 0; border-left: none; border-right: none; }
+      .editor-body { padding: 2rem 1.25rem 2.5rem; }
+      h2 { font-size: 1.2rem; }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="editor">
+
+    <!-- Decorative "window chrome" — purely visual, hidden from assistive tech -->
+    <div class="window-chrome" aria-hidden="true">
+      <span class="dot dot--red"></span>
+      <span class="dot dot--yellow"></span>
+      <span class="dot dot--green"></span>
+      <span class="file-tab">kromda.html</span>
+    </div>
+
+    <div class="editor-body">
+
+      <!-- ===================== HERO / H1 (Task 1) ===================== -->
+      <header class="hero">
+        <p class="prompt"><span class="user">kromda@unijos</span>:~$ <span class="cmd">whoami</span></p>
+        <h1>Kromda Abraham Naankin<span class="cursor" aria-hidden="true"></span></h1>
+        <p class="tagline">// programming enthusiast · team player · HTML &amp; CSS</p>
+      </header>
+
+      <!-- ===================== SECTION 1: ABOUT ME (Task 2) ===================== -->
+      <section id="about" aria-labelledby="about-heading">
+        <p class="eyebrow"><span class="index">01</span> // about-me.js</p>
+        <h2 id="about-heading">About Me</h2>
+
+        <div class="profile-card">
+          <p class="line"><span class="punct">const</span> profile <span class="punct">= {</span></p>
+          <p class="line">&nbsp;&nbsp;<span class="key">fullName</span><span class="punct">:</span> <span class="value">"Kromda Abraham Naankin"</span><span class="punct">,</span></p>
+          <p class="line">&nbsp;&nbsp;<span class="key">department</span><span class="punct">:</span> <span class="value">"Computer Science"</span><span class="punct">,</span></p>
+          <p class="line">&nbsp;&nbsp;<span class="key">matricNo</span><span class="punct">:</span> <span class="value">"UJ/2024/NS/1132"</span><span class="punct">,</span></p>
+          <p class="line">&nbsp;&nbsp;<span class="key">level</span><span class="punct">:</span> <span class="value">200</span></p>
+          <p class="line"><span class="punct">};</span></p>
+        </div>
+
+        <p class="bio">
+          I'm a programming enthusiast who genuinely enjoys anything computer
+          related, and a team player who likes building things alongside
+          other people rather than in isolation. HTML and CSS are the two
+          tools I've spent the most time mastering, and this page — built
+          with neither a framework nor a template — is meant to show that.
+        </p>
+      </section>
+
+      <!-- ===================== SECTION 2: ABOUT THE PAGE (Task 2) ===================== -->
+      <section id="page-info" aria-labelledby="page-info-heading">
+        <p class="eyebrow"><span class="index">02</span> // README.md</p>
+        <h2 id="page-info-heading">What This Page Is</h2>
+        <p>
+          This page is my submission for the <strong>INS205</strong>
+          assessment: a single, self-contained static web application built
+          with plain HTML5 and hand-written CSS only. No CSS frameworks
+          were used anywhere on this page — every rule above lives inside
+          one <code>&lt;style&gt;</code> block in the document
+          <code>&lt;head&gt;</code>, exactly as the brief asks.
+        </p>
+        <p>
+          Structurally, it's three sections inside one editor-styled shell:
+          this introduction, the about-me block above, and a contact block
+          below — laid out the way a small project's source files might be
+          laid out, since that felt like the most natural language for a
+          computer science student's personal page to speak in.
+        </p>
+      </section>
+
+      <!-- ===================== SECTION 3: CONTACT (Task 2) ===================== -->
+      <section id="contact" aria-labelledby="contact-heading">
+        <p class="eyebrow"><span class="index">03</span> // contact.sh</p>
+        <h2 id="contact-heading">Get In Touch</h2>
+        <p>
+          Reach me directly through my university email — the button below
+          opens your default mail client with my address pre-filled.
+        </p>
+
+        <!--
+          Mailto button. id="send-btn" is required so the script below
+          (Task 3) can target it and recolour its background. The CSS
+          .btn background is intentionally NOT !important so that the
+          script's inline style can override it at runtime.
+        -->
+        <a href="mailto:2024ns1132@unijos.edu.ng" id="send-btn" class="btn" role="button">
+          ✉ Send Email
+        </a>
+
+        <p class="contact-meta">2024ns1132@unijos.edu.ng</p>
+      </section>
+
+      <footer>
+        INS205 — A Simple Static Web Application · Kromda Abraham Naankin · 2026
+      </footer>
+
+    </div>
+  </div>
+
+  <!--
+    ===================== TASK 3 SCRIPT =====================
+    Required script, inserted unmodified except for the matric
+    number value, exactly as instructed.
+  -->
+  <script>
+    /* -------------------------------------------------------
+       Matric-number → button colour
+       Replace the matric value below with your own number.
+       ------------------------------------------------------- */
+    const matric = "UJ/2024/NS/1132"; // <-- CHANGE THIS TO YOUR MAT. NO.
+
+    /* CHANGE NOTHING BEYOND THIS POINT - CHANGE NOTHING BEYOND THIS POINT */
+
+    function hashString(str) {
+      let hash = 0;
+      for (let i = 0; i < str.length; i++) {
+        hash = (hash * 31 + str.charCodeAt(i)) >>> 0;
+      }
+      return hash;
+    }
+
+    // Normalise input
+    const normalised = matric.trim().toUpperCase();
+
+    // Map the hash to a hue value between 0 and 359 degrees
+    const hue = hashString(normalised) % 360;
+
+    // Build an HSL colour: fixed saturation & lightness, varying hue
+    const buttonColour = `hsl(${hue}, 65%, 45%)`;
+
+    // Apply the colour to the Send Email button
+    document.getElementById("send-btn").style.background = buttonColour;
+  </script>
+
+</body>
+</html>
